@@ -2,12 +2,13 @@
 import { GRID_W, GRID_H, SLOTS, STATIONS, ST_ORDER, CROPS, CROP_SPRITE, UNITS, CHEMS, WEATHERS, POND, TROUGH, CART, GRASS_CELLS, RULES } from './data.js';
 import { SPRITES } from './sprites.js';
 
-const ST_COLOR = { sow: '#8a5a3b', water: '#3b6f8a', guard: '#7a8a3b', harvest: '#b8862f', haul: '#8a3b6f' };
+// 스테이션 색상: 어두운 셀 위에서 읽히도록 밝은 톤
+const ST_COLOR = { sow: '#e8a05c', water: '#6ec0f0', guard: '#c0dc5e', harvest: '#f0c84e', haul: '#e08ad0' };
 
 // 첫 플레이 안내(코치 마크) 단계
 const TUT = [
-  { key: 'place_first', title: '① 일꾼 배치하기', body: '카드를 꾹 눌러 빈 작업 슬롯으로 끌어 놓으세요!' },
-  { key: 'place_more', title: '② 더 배치하기', body: '다른 일꾼도 배치해 보세요. 작물은 씨→물→새→수확→짐 순으로 옮겨져요.' },
+  { key: 'place_first', title: '① 일꾼 배치하기', body: '' }, // 본문은 동물 이름을 넣어 동적 생성
+  { key: 'place_more', title: '② 더 배치하기', body: '작물은 아래 순서대로 자라요. 번호가 빛나는 빈 슬롯에 일꾼을 배치해 보세요!', legend: true },
   { key: 'watch', title: '③ 관찰 & 깨우기', body: '이제 관찰만 하면 돼요! 잠들거나 이탈한 일꾼은 탭해서 깨우고, 버릇 설명은 길게 눌러 보세요.' },
   { key: 'goal', title: '④ 시즌 목표', body: `하루가 끝나면 자동 정산! 5일간 ${RULES.goals[1].toLocaleString()}G 이상 팔면 풍작, ${RULES.goals[0].toLocaleString()}G 이상이면 대박!` },
 ];
@@ -124,18 +125,40 @@ export class Renderer {
     if (sim.weather === 'heat') { c.fillStyle = 'rgba(255,180,80,0.12)'; c.fillRect(0, 0, this.lw, this.lh); }
   }
 
+  // 스테이션 라벨 칩: 흐름 번호 + 단축 글자, 어두운 배지 위 밝은 색
+  slotLabel(r, s) {
+    const idx = ST_ORDER.indexOf(s.st);
+    const label = `${idx + 1}·${STATIONS[s.st].short}`;
+    const px = 14;
+    const c = this.ctx;
+    c.font = this.font(px, true);
+    const tw = Math.ceil(c.measureText(label).width);
+    this.rrect(r.x + 4, r.y + 4, tw + 10, 20, 5, 'rgba(8,12,18,0.88)', ST_COLOR[s.st]);
+    this.text(label, r.x + 9, r.y + 7, px, ST_COLOR[s.st], 'left', true);
+  }
+
+  // 대기 작물 아이콘: 크게 2개까지, 그 이상은 ×N 배지
+  slotCrops(r, s, slot) {
+    slot.in.slice(0, 2).forEach((crop, i) => {
+      const spr = `${crop}_${CROP_SPRITE[s.st] || 'crate'}`;
+      this.sprite(spr, r.x + r.w - 27 - i * 26, r.y + 4, 1.4);
+    });
+    if (slot.in.length > 2) {
+      const cnt = `×${slot.in.length}`;
+      const c = this.ctx;
+      c.font = this.font(12, true);
+      const cw = Math.ceil(c.measureText(cnt).width);
+      this.rrect(r.x + r.w - cw - 14, r.y + 32, cw + 10, 17, 5, 'rgba(8,12,18,0.88)', '#ffd76a');
+      this.text(cnt, r.x + r.w - cw - 9, r.y + 35, 12, '#ffd76a', 'left', true);
+    }
+  }
+
   drawCell(sim, s) {
     const r = this.cellRect(s.gx, s.gy);
     const slot = sim.slots[s.id];
-    const st = STATIONS[s.st];
     this.rrect(r.x, r.y, r.w, r.h, 8, 'rgba(30,40,30,0.55)', ST_COLOR[s.st]);
-    this.text(st.short, r.x + 5, r.y + 4, 13, ST_COLOR[s.st], 'left', true);
-    // 대기 작물 아이콘 (최대 4개)
-    slot.in.slice(0, 4).forEach((crop, i) => {
-      const spr = `${crop}_${CROP_SPRITE[s.st] || 'crate'}`;
-      this.sprite(spr, r.x + r.w - 20 - i * 13, r.y + 4, 0.8);
-    });
-    if (slot.in.length > 4) this.text(`+${slot.in.length - 4}`, r.x + r.w - 18, r.y + 16, 11, '#ffd76a');
+    this.slotLabel(r, s);
+    if (!sim.unitOn(s.id)) this.slotCrops(r, s, slot); // 점유 슬롯은 유닛 위에 다시 그림
     // 진행 바
     const u = sim.unitOn(s.id);
     if (u && slot.prog > 0.02) {
@@ -332,6 +355,14 @@ export class Renderer {
       this.drawUnit(sim, u, r.x + r.w / 2, r.y + r.h / 2 + 2, this.portrait ? 3.2 : 3.6);
       this.buttons.push({ id: 'unit', x: r.x, y: r.y, w: r.w, h: r.h, data: u.id });
     }
+    // 점유된 슬롯의 라벨 칩·작물 아이콘은 스프라이트 위에 다시 그려 가려지지 않게 한다
+    for (const s of SLOTS) {
+      if (sim.unitOn(s.id)) {
+        const r = this.cellRect(s.gx, s.gy);
+        this.slotLabel(r, s);
+        this.slotCrops(r, s, sim.slots[s.id]);
+      }
+    }
     if (ui && ui.fxHook) ui.fxHook(this);
     this.hud(sim, save, ui);
     // 시즌 목표 진행 바 (화면 최상단 얇은 바)
@@ -339,7 +370,7 @@ export class Renderer {
     this.rrect(0, 0, this.lw, 4, 0, 'rgba(0,0,0,0.35)');
     this.rrect(0, 0, Math.round(this.lw * Math.min(1, goalTotal / RULES.goals[1])), 4, 0, goalTotal >= RULES.goals[1] ? '#ffd76a' : '#7ddf6a');
     if (this.portrait) {
-      this.logPanel(sim, 652, 4);
+      if (!ui || !ui.tutActive) this.logPanel(sim, 652, 4); // 튜토리얼 말풍선 자리와 겹치지 않게
     } else {
       // 가로: 좌측 패널 하단에 일지 (버튼 위까지만)
       const lines = sim.journal.slice(-6);
@@ -447,7 +478,7 @@ export class Renderer {
     this.button('restart', cx - 90, y + h - 60, 180, 42, '새 시즌 시작', { px: 16, bg: '#3f6a45', border: '#7ab87a' });
   }
 
-  // 첫 플레이 안내: 하이라이트 + 손가락 유도 + 말풍선 (버튼은 buttons에 추가돼 탭 가능)
+  // 첫 플레이 안내: 하이라이트 + 화살표/경로 유도 + 말풍선 (버튼은 buttons에 추가돼 탭 가능)
   drawTutorial(tut, sim) {
     const step = TUT[tut.step];
     if (!step) return;
@@ -460,39 +491,72 @@ export class Renderer {
         const r = u._trayRect;
         this.rrect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 10, null, hl);
       }
-      // 손가락 유도: 첫 미배치 일꾼 카드 → 빈 씨뿌리기 슬롯
+      // 카드 → 목표 씨 슬롯: 펄스 하이라이트 + 점선 경로 + 화살표 + 손가락
       const u = sim.units.find((x) => !x.slotId && x._trayRect);
       const target = SLOTS.find((s) => s.st === 'sow' && !sim.unitOn(s.id));
       if (u && target) {
         const a = u._trayRect, b = this.cellRect(target.gx, target.gy);
+        const ax = a.x + a.w / 2, ay = a.y + a.h / 2;
+        const bx = b.x + b.w / 2, by = b.y + b.h / 2;
+        this.rrect(b.x - 4, b.y - 4, b.w + 8, b.h + 8, 10, null, hl);
+        this.rrect(b.x - 9, b.y - 9, b.w + 18, b.h + 18, 12, null, `rgba(255,215,106,${(pulse * 0.45).toFixed(3)})`);
+        const c = this.ctx;
+        c.save();
+        c.setLineDash([8, 6]);
+        c.lineWidth = 3;
+        c.strokeStyle = `rgba(255,255,255,${(0.35 + 0.4 * pulse).toFixed(3)})`;
+        c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+        c.restore();
+        // 목표 위 화살표(통통 튐). 최상단 슬롯은 HUD와 겹치므로 셀 안쪽에 표시
+        const bob = Math.sin(this.time * 6) * 5;
+        if (b.y - 40 > 100) this.text('▼', bx, b.y - 36 + bob, 26, '#ffd76a', 'center', true);
+        else this.text('▼', bx, b.y + 30 + bob * 0.5, 26, '#ffd76a', 'center', true);
         const ph = (this.time % 1.8) / 1.8;
         const e = ph < 0.7 ? ph / 0.7 : 1;
-        const ex = a.x + a.w / 2 + (b.x + b.w / 2 - (a.x + a.w / 2)) * e;
-        const ey = a.y + a.h / 2 + (b.y + b.h / 2 - (a.y + a.h / 2)) * e;
+        const ex = ax + (bx - ax) * e;
+        const ey = ay + (by - ay) * e;
         this.rrect(ex - 7, ey - 7, 14, 14, 7, `rgba(255,255,255,${(0.75 * (1 - e * 0.5)).toFixed(3)})`);
         this.text('👆', ex - 11, ey - 4, 22, '#fff');
       }
     } else if (step.key === 'place_more') {
-      let n = 0;
-      for (const s of SLOTS) {
-        if (n >= 3) break;
-        if (sim.unitOn(s.id)) continue;
+      // 스테이션 순서(씨→물→새→수→짐)대로 빈 슬롯 하나씩 추천 하이라이트
+      for (const st of ST_ORDER) {
+        const s = SLOTS.find((x) => x.st === st && !sim.unitOn(x.id));
+        if (!s) continue;
         const r = this.cellRect(s.gx, s.gy);
         this.rrect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 10, null, hl);
-        n++;
       }
     }
 
-    // 말풍선
+    // 말풍선 (place_first 본문은 동물 이름을 넣어 동적 생성)
+    let body = step.body;
+    if (step.key === 'place_first') {
+      const u = sim.units.find((x) => !x.slotId && x._trayRect);
+      body = `${u ? u.name + ' ' : ''}카드를 꾹 눌러 빛나는 1·씨 슬롯으로 끌어 놓으세요!`;
+    }
     const w = Math.min(this.lw - 40, 400);
-    const lines = this.wrap(step.body, this.portrait ? 27 : 34);
-    const h = 46 + lines.length * 17 + (step.key === 'goal' ? 40 : 0);
+    const lines = this.wrap(body, this.portrait ? 27 : 34);
+    const h = 46 + lines.length * 17 + (step.legend ? 26 : 0) + (step.key === 'goal' ? 40 : 0);
     const x = Math.round((this.lw - w) / 2);
     const y = this.portrait ? this.lh - 166 - h : 150;
     this.rrect(x, y, w, h, 10, 'rgba(15,22,32,0.95)', '#ffd76a');
     this.text(step.title, x + 14, y + 10, 14, '#ffd76a', 'left', true);
     this.button('tutskip', x + w - 78, y + 8, 66, 22, '건너뛰기', { px: 10 });
     lines.forEach((ln, i) => this.text(ln, x + 14, y + 36 + i * 17, 12, '#dfe9f5'));
+    if (step.legend) {
+      // 작업 흐름 범례: 스테이션 색상 칩으로 번호 + 전체 이름 표시
+      const ly = y + 36 + lines.length * 17 + 6;
+      let lx = x + 14;
+      const c = this.ctx;
+      ST_ORDER.forEach((st, i) => {
+        const label = `${i + 1} ${STATIONS[st].label}`;
+        c.font = this.font(11, true);
+        const tw = Math.ceil(c.measureText(label).width);
+        this.rrect(lx, ly - 3, tw + 8, 17, 4, 'rgba(8,12,18,0.9)', ST_COLOR[st]);
+        this.text(label, lx + 4, ly, 11, ST_COLOR[st], 'left', true);
+        lx += tw + 8 + 7;
+      });
+    }
     if (step.key === 'goal') {
       this.button('tutok', x + w / 2 - 60, y + h - 38, 120, 30, '알겠어요!', { px: 13, bg: '#3f6a45', border: '#7ab87a' });
     }
