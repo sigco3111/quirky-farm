@@ -29,6 +29,8 @@ class Game {
     this.ui = { speed: 1, fxHook: (R) => this.drawWeatherFx(R) };
     this.drag = null;             // {unitId, x, y, moved}
     this.press = null;            // {unitId, x, y, t, holdShown}
+    this.sel = null;              // 가이드용으로 선택한 동물 id
+    this.selSlot = null;          // 가이드에서 이유를 보는 슬롯 id
     this.dayInfo = null;
     this.rainFx = null;
     this.sunFx = null;
@@ -172,9 +174,16 @@ class Game {
         if (b && b.id === 'close') { this.encyOpen = false; this.audio.play('click1'); }
         return;
       }
+      if ((!b || b.id === 'unit') && this.sel && !this.tut) {
+        const cell = this.renderer.cellAt(p.x, p.y);
+        const sd = cell && SLOTS.find((s) => s.gx === cell.gx && s.gy === cell.gy);
+        if (sd && !(b && b.data === this.sel)) this.selSlot = sd.id;
+        else if (!b) { this.sel = null; this.selSlot = null; }
+        if (!b) return;
+      }
       if (!b) return;
       if (b.id === 'tray' || b.id === 'unit') {
-        this.press = { unitId: b.data, x: p.x, y: p.y, t: performance.now(), holdShown: false };
+        this.press = { kind: b.id, unitId: b.data, x: p.x, y: p.y, t: performance.now(), holdShown: false };
       } else {
         this.onButton(b);
       }
@@ -195,7 +204,13 @@ class Game {
         this.drag = null;
       } else if (this.press) {
         const held = performance.now() - this.press.t;
-        if (held < 500) this.sim.poke(this.press.unitId);
+        if (held < 500) {
+          this.sim.poke(this.press.unitId);
+          const id = this.press.unitId;
+          if (this.press.kind === 'tray') { this.sel = this.sel === id ? null : id; this.selSlot = null; }
+          else if (this.sel === id) { this.sel = null; this.selSlot = null; }
+          else if (!this.sel) { this.sel = id; this.selSlot = null; }
+        }
         // 길게 누르기 정보는 홀드 중 이미 표시
       }
       this.press = null;
@@ -265,6 +280,17 @@ class Game {
     this.fx.update(dt);
     this.ui.goalTotal = this.sim.totalSales + (this.screen === 'dayend' ? 0 : this.sim.daySales);
     this.ui.tutActive = !!this.tut;
+    if (this.screen !== 'game' || this.tut) { this.sel = null; this.selSlot = null; }
+    const gu = this.drag ? this.drag.unitId : this.sel;
+    if (gu) {
+      let hs = this.selSlot;
+      if (this.drag) {
+        const cell = this.renderer.cellAt(this.drag.x, this.drag.y);
+        const sd = cell && SLOTS.find((q) => q.gx === cell.gx && q.gy === cell.gy);
+        hs = sd ? sd.id : null;
+      }
+      this.ui.guide = { unitId: gu, slotId: hs, dragging: !!this.drag };
+    } else this.ui.guide = null;
 
     if (this.screen === 'title') R.drawTitle(this.sim, this.save);
     else if (this.screen === 'game') R.drawGame(this.sim, this.save, this.drag, this.ui);

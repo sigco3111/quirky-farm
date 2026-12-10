@@ -1,6 +1,7 @@
 // 렌더러: 세로(440×880) / 가로(1280×720) 두 레이아웃. 논리 격자 4×6을 화면에 맞게 변환.
 import { GRID_W, GRID_H, SLOTS, STATIONS, ST_ORDER, CROPS, CROP_SPRITE, UNITS, CHEMS, WEATHERS, POND, TROUGH, CART, GRASS_CELLS, RULES } from './data.js';
 import { SPRITES } from './sprites.js';
+import { evalAll, summaryOf } from './guide.js';
 
 // 스테이션 색상: 어두운 셀 위에서 읽히도록 밝은 톤
 const ST_COLOR = { sow: '#e8a05c', water: '#6ec0f0', guard: '#c0dc5e', harvest: '#f0c84e', haul: '#e08ad0' };
@@ -339,6 +340,63 @@ export class Renderer {
     }
   }
 
+  // 배치 가이드: 슬롯별 ▲▼ 배지, 추천 칸 금색 강조, 비추천 칸 어둡게, 이유 한 줄
+  guideLayer(sim, g) {
+    const u = sim.units.find((x) => x.id === g.unitId);
+    if (!u) return;
+    const all = evalAll(sim, u);
+    const c = this.ctx;
+    const pulse = 0.55 + 0.45 * Math.sin(performance.now() / 260);
+    for (const s of SLOTS) {
+      const e = all.map[s.id];
+      const r = this.cellRect(s.gx, s.gy);
+      if (e.bad) this.rrect(r.x, r.y, r.w, r.h, 8, 'rgba(10,12,18,0.42)');
+      if (e.best) {
+        c.save(); c.globalAlpha = 0.75 + 0.25 * pulse;
+        this.rrect(r.x - 1, r.y - 1, r.w + 2, r.h + 2, 9, 'rgba(255,215,106,0.16)', '#ffd76a');
+        c.lineWidth = 4; c.strokeStyle = "#ffe08a";
+        c.strokeRect(r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3);
+        c.restore();
+      }
+      if (g.slotId === s.id) { c.save(); c.lineWidth = 3; c.strokeStyle = '#ffffff'; c.strokeRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4); c.restore(); }
+      const col = e.score > 0 ? '#7ddf6a' : (e.score < 0 ? '#ff7a7a' : '#9aa7b5');
+      const bw = e.badge.length > 1 && e.badge !== '―' ? 34 : 24;
+      const bx = r.x + r.w - bw - 4, by = r.y + r.h - 28;
+      this.rrect(bx, by, bw, 20, 6, 'rgba(8,12,18,0.9)', col);
+      this.text(e.badge, bx + bw / 2, by + 3, 13, col, 'center', true);
+    }
+    // 이유 패널
+    const pw = this.portrait ? this.lw - 28 : 296, px = this.portrait ? 14 : 12;
+    const ph = this.portrait ? 72 : 150;
+    const py = this.portrait ? 648 : this.lh - 52 - ph - 10;
+    this.rrect(px, py, pw, ph, 8, 'rgba(12,18,28,0.95)', '#ffd76a');
+    const sd = g.slotId ? SLOTS.find((s) => s.id === g.slotId) : null;
+    const lines = [];
+    let head;
+    if (sd) {
+      const e = all.map[sd.id];
+      head = `${u.name} → ${STATIONS[sd.st].label} ${e.badge}`;
+      if (!e.items.length) lines.push(['n', '특별한 이득도 손해도 없어요']);
+      e.items.forEach((it) => lines.push([it.k, it.t]));
+    } else {
+      head = '배치 가이드';
+      lines.push(['n', summaryOf(u, all)]);
+    }
+    this.text(head, px + 10, py + 7, 13, '#ffd76a', 'left', true);
+    const maxc = this.portrait ? 34 : 17;
+    let ly = py + 27;
+    for (const [k, t] of lines) {
+      const mark = k === '+' ? '▲ ' : (k === '-' ? '▼ ' : '· ');
+      const col = k === '+' ? '#9ff08a' : (k === '-' ? '#ff9a9a' : '#dfe9f5');
+      let rest = mark + t, first = true;
+      while (rest.length && ly < py + ph - 12) {
+        const line = rest.slice(0, maxc); rest = rest.slice(maxc);
+        this.text(first ? line : '  ' + line, px + 10, ly, 11, col);
+        ly += 14; first = false;
+      }
+    }
+  }
+
   drawGame(sim, save, drag, ui) {
     this.buttons = [];
     this.bg(sim);
@@ -363,6 +421,7 @@ export class Renderer {
         this.slotCrops(r, s, sim.slots[s.id]);
       }
     }
+    if (ui && ui.guide) this.guideLayer(sim, ui.guide);
     if (ui && ui.fxHook) ui.fxHook(this);
     this.hud(sim, save, ui);
     // 시즌 목표 진행 바 (화면 최상단 얇은 바)
@@ -370,7 +429,7 @@ export class Renderer {
     this.rrect(0, 0, this.lw, 4, 0, 'rgba(0,0,0,0.35)');
     this.rrect(0, 0, Math.round(this.lw * Math.min(1, goalTotal / RULES.goals[1])), 4, 0, goalTotal >= RULES.goals[1] ? '#ffd76a' : '#7ddf6a');
     if (this.portrait) {
-      if (!ui || !ui.tutActive) this.logPanel(sim, 652, 4); // 튜토리얼 말풍선 자리와 겹치지 않게
+      if (!ui || !(ui.tutActive || ui.guide)) this.logPanel(sim, 652, 4); // 튜토리얼 말풍선 자리와 겹치지 않게
     } else {
       // 가로: 좌측 패널 하단에 일지 (버튼 위까지만)
       const lines = sim.journal.slice(-6);
