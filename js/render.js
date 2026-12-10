@@ -194,8 +194,9 @@ export class Renderer {
     c.restore();
   }
 
-  hud(sim, save) {
+  hud(sim, save, ui) {
     const c = this.ctx;
+    const shownTotal = (ui && ui.goalTotal != null) ? ui.goalTotal : sim.totalSales + sim.daySales;
     const rem = Math.max(0, RULES.dayLength - sim.t);
     const mm = String(Math.floor(rem / 60)).padStart(1, '0');
     const ss = String(Math.floor(rem % 60)).padStart(2, '0');
@@ -205,7 +206,7 @@ export class Renderer {
       this.text(`${mm}:${ss}`, 96, 20, 18, sim.chiefState === 'warn' ? '#ff6a6a' : '#cfe3ff');
       const w = WEATHERS[sim.weather];
       this.text(`${w.name}`, 170, 20, 16, '#ffe9a8');
-      this.text(`${sim.totalSales + sim.daySales}G`, this.lw - 22, 20, 18, '#ffd76a', 'right', true);
+      this.text(`${shownTotal}G`, this.lw - 22, 20, 18, '#ffd76a', 'right', true);
       this.text(`평판 ${'★'.repeat(sim.rep()) || '—'}`, 22, 48, 13, '#ffb0b0');
       this.text(`오늘 +${sim.daySales}G`, 130, 48, 13, '#b0ffb0');
       this.text(`내일 예보: ${WEATHERS[sim.forecast].name}`, this.lw - 22, 48, 12, '#aaccdd', 'right');
@@ -219,7 +220,7 @@ export class Renderer {
       this.text(`${sim.day}일차  ${mm}:${ss}`, 24, 22, 22, '#fff', 'left', true);
       this.text(`날씨: ${WEATHERS[sim.weather].name}`, 24, 54, 15, '#ffe9a8');
       this.text(`내일 예보: ${WEATHERS[sim.forecast].name}`, 24, 76, 13, '#aaccdd');
-      this.text(`총 판매 ${sim.totalSales + sim.daySales}G`, 24, 100, 18, '#ffd76a', 'left', true);
+      this.text(`총 판매 ${shownTotal}G`, 24, 100, 18, '#ffd76a', 'left', true);
       this.text(`오늘 +${sim.daySales}G`, 24, 124, 14, '#b0ffb0');
       this.text(`평판 ${'★'.repeat(sim.rep()) || '—'}`, 24, 146, 14, '#ffb0b0');
       if (sim.chiefState === 'warn') {
@@ -332,9 +333,9 @@ export class Renderer {
       this.buttons.push({ id: 'unit', x: r.x, y: r.y, w: r.w, h: r.h, data: u.id });
     }
     if (ui && ui.fxHook) ui.fxHook(this);
-    this.hud(sim, save);
+    this.hud(sim, save, ui);
     // 시즌 목표 진행 바 (화면 최상단 얇은 바)
-    const goalTotal = sim.totalSales + sim.daySales;
+    const goalTotal = (ui && ui.goalTotal != null) ? ui.goalTotal : sim.totalSales + sim.daySales;
     this.rrect(0, 0, this.lw, 4, 0, 'rgba(0,0,0,0.35)');
     this.rrect(0, 0, Math.round(this.lw * Math.min(1, goalTotal / RULES.goals[1])), 4, 0, goalTotal >= RULES.goals[1] ? '#ffd76a' : '#7ddf6a');
     if (this.portrait) {

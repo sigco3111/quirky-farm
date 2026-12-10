@@ -263,6 +263,7 @@ class Game {
       }
     }
     this.fx.update(dt);
+    this.ui.goalTotal = this.sim.totalSales + (this.screen === 'dayend' ? 0 : this.sim.daySales);
 
     if (this.screen === 'title') R.drawTitle(this.sim, this.save);
     else if (this.screen === 'game') R.drawGame(this.sim, this.save, this.drag, this.ui);
