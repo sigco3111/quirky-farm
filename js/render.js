@@ -89,7 +89,13 @@ export class Renderer {
     this.buttons.push({ id, x, y, w, h, data: opts.data });
   }
   hitButton(p) {
-    return this.buttons.find((b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h);
+    // 나중에 그린 버튼이 시각적으로 위에 있으므로 뒤에서부터 검사한다
+    // (트레이 카드 위에 겹쳐 그린 하단 버튼이 트레이에 가려지지 않게)
+    for (let i = this.buttons.length - 1; i >= 0; i--) {
+      const b = this.buttons[i];
+      if (p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) return b;
+    }
+    return null;
   }
 
   bg(sim) {
@@ -220,19 +226,19 @@ export class Renderer {
   tray(sim, drag) {
     const n = sim.units.length;
     if (this.portrait) {
-      const cw = 66, gap = 6;
+      const cw = 66, gap = 6, ch = 92;
       const x0 = Math.round((this.lw - (n * cw + (n - 1) * gap)) / 2);
-      const y0 = this.lh - 118;
+      const y0 = this.lh - 134;
       this.text('농장 일꾼들 (드래그해서 배치 / 탭하면 깨우기)', this.lw / 2, y0 - 22, 12, '#dfe9f5', 'center');
       sim.units.forEach((u, i) => {
         const x = x0 + i * (cw + gap);
         const onGrid = u.slotId != null;
-        this.rrect(x, y0, cw, 96, 8, onGrid ? 'rgba(40,60,45,0.85)' : 'rgba(30,42,58,0.9)', onGrid ? '#4a6a55' : '#5a7a9a');
+        this.rrect(x, y0, cw, ch, 8, onGrid ? 'rgba(40,60,45,0.85)' : 'rgba(30,42,58,0.9)', onGrid ? '#4a6a55' : '#5a7a9a');
         this.sprite(u.sprite, x + cw / 2 - 24, y0 + 8, 3);
         this.text(u.name, x + cw / 2, y0 + 60, 13, '#fff', 'center', true);
-        this.text(u.quirk, x + cw / 2, y0 + 78, 10, '#ffd76a', 'center');
-        this.buttons.push({ id: 'tray', x, y: y0, w: cw, h: 96, data: u.id });
-        u._trayRect = { x, y: y0, w: cw, h: 96 };
+        this.text(u.quirk, x + cw / 2, y0 + 76, 10, '#ffd76a', 'center');
+        this.buttons.push({ id: 'tray', x, y: y0, w: cw, h: ch, data: u.id });
+        u._trayRect = { x, y: y0, w: cw, h: ch };
       });
     } else {
       const x0 = this.lw - 168, y0 = 120;
@@ -312,7 +318,7 @@ export class Renderer {
     if (ui && ui.fxHook) ui.fxHook(this);
     this.hud(sim, save);
     if (this.portrait) {
-      this.logPanel(sim, 662, 4);
+      this.logPanel(sim, 652, 4);
     } else {
       // 가로: 좌측 패널 하단에 일지 (버튼 위까지만)
       const lines = sim.journal.slice(-6);
