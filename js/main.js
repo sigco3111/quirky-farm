@@ -214,7 +214,8 @@ class Game {
       this.ui.speed = this.ui.speed > 1 ? 1 : 2;
       A.play('click1');
     } else if (b.id === 'endday') {
-      if (this.screen === 'game') this.sim.t = RULES.dayLength;
+      // t를 dayLength로만 설정하면 update()의 조기 return에 막혀 하루가 끝나지 않으므로 직접 종료
+      if (this.screen === 'game') this.sim.endDay();
     } else if (b.id === 'nextday') {
       A.play('click1');
       const more = this.sim.nextDay();
