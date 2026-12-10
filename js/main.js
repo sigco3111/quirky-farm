@@ -1,16 +1,18 @@
-// 부트스트랩: 화면 상태머신(title/play/result/shop) + 입력 + 이펙트/오디오
-import { Sim, SAVE0 } from './sim.js';
+// 부트스트랩: 화면 상태머신 + 입력 + 이펙트/오디오 연결
+import { Sim } from './sim.js';
 import { Renderer } from './render.js';
 import { FxManager } from './fxwrap.js';
 import { AudioMan } from './audio.js';
-import { SAVE_KEY, RULES } from './data.js';
+import { SLOTS, SAVE_KEY, RULES, POND, CART } from './data.js';
+
+const SAVE0 = { best: 0, chems: [], hearts: {}, muted: false, tutDone: false };
 
 function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (s && typeof s === 'object') return { ...SAVE0(), ...s, shop: { ...(s.shop || {}) }, animals: [...(s.animals || SAVE0().animals)] };
-  } catch (e) { /* 새 저장 */ }
-  return SAVE0();
+    if (s && typeof s === 'object') return { ...SAVE0, ...s, hearts: { ...(s.hearts || {}) }, chems: [...(s.chems || [])] };
+  } catch (e) { /* 새로 시작 */ }
+  return { ...SAVE0, hearts: {}, chems: [] };
 }
 
 class Game {
@@ -18,174 +20,311 @@ class Game {
     this.canvas = document.getElementById('game');
     this.save = loadSave();
     this.sim = new Sim(this.save);
-    this.R = new Renderer(this.canvas, window.SPRITES_IMG);
+    this.renderer = new Renderer(this.canvas, window.SPRITES_IMG);
+    window.__game = this;
     this.fx = new FxManager();
     this.audio = new AudioMan();
+    this.screen = 'title';        // title | game | dayend | seasonend
+    this.encyOpen = false;
+    this.ui = { speed: 1, fxHook: (R) => this.drawWeatherFx(R) };
+    this.drag = null;             // {unitId, x, y, moved}
+    this.press = null;            // {unitId, x, y, t, holdShown}
+    this.dayInfo = null;
+    this.rainFx = null;
+    this.sunFx = null;
+    this.tut = null;             // 첫 플레이 안내 {step, t, placed}
     this.audio.setMuted(this.save.muted);
-    this.screen = 'title';       // title | play | result | shop
-    this.shopFrom = 'title';
-    this.ui = { speed: 1, selected: null, drag: null, dragOver: -1, opts: [], picked: false, pickedText: '', tutHint: false };
-    this.tut = null;
-    window.__game = this;        // 검증용 훅
-    this.hook();
-    window.addEventListener('resize', () => this.R.resize());
-    this.R.resize();
-    this.bind();
+    this.hookEvents();
+    window.addEventListener('resize', () => this.renderer.resize());
+    this.renderer.resize();
+    this.bindInput();
     this.last = performance.now();
     requestAnimationFrame((t) => this.loop(t));
   }
-  persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.save)); } catch (e) { /* 무시 */ } }
 
-  fxAt(name, x, y, s = 1.6, opts = {}) {
-    const f = this.fx.spawn(name, opts);
-    if (f) f._tag = { x, y, s };
+  persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.save)); } catch (e) {} }
+
+  maybeStartTut() {
+    if (!this.save.tutDone && !this.tut) this.tut = { step: 0, t: 0, placed: 0 };
   }
-  hook() {
+  finishTut() {
+    this.tut = null;
+    if (!this.save.tutDone) { this.save.tutDone = true; this.persist(); }
+  }
+
+  unitScreenPos(u) {
+    if (!u.slotId) return { x: this.renderer.lw / 2, y: this.renderer.lh / 2 };
+    const slot = this.sim.slots[u.slotId];
+    const r = this.renderer.cellRect(slot.gx, slot.gy);
+    return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  }
+  slotScreenPos(slotId) {
+    const slot = this.sim.slots[slotId];
+    const r = this.renderer.cellRect(slot.gx, slot.gy);
+    return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  }
+
+  hookEvents() {
     this.sim.on((type, p) => {
       const A = this.audio;
       if (type === 'sell') {
-        const r = this.R.plotRect(p.plot, this.sim.plots.length);
-        this.fxAt('coinCollect', r.x + r.w / 2, r.y + 10, 1.4);
+        const r = this.renderer.cellRect(CART.gx, CART.gy);
+        this.fx.spawn('coinCollect', {});
+        this._lastFx = { name: 'coinCollect', x: r.x + r.w / 2, y: r.y, s: 1.6 };
         A.play('click2', 0.5, 1.4);
-        if (p.fish) A.jingle([523, 784, 1047], 0.08);
-      } else if (type === 'place') {
-        const r = this.R.plotRect(p.plot, this.sim.plots.length);
-        this.fxAt('collectBurst', r.x + 34, r.y + r.h / 2, 1.4);
-        A.play('switch2', 0.6, 1.1);
-        if (this.tut && this.tut.step === 0) { this.tut.step = 1; this.sim.frozen = false; }
-      } else if (type === 'over') {
-        this.fx.clear(); A.jingle(p.stars >= 2 ? [523, 659, 784, 1047] : [440, 523, 659], 0.14);
-        this.ui.picked = false; this.ui.opts = this.sim.rewardOptions(); this.ui.tutHint = !this.save.tutDone;
-        if (p.stars === 3 || p.firstClear) this.fxAt('confetti', this.R.lw / 2, 200, 2);
+      } else if (type === 'chem') {
+        const sa = this.sim.slotOf(p.pair[0]), sb = this.sim.slotOf(p.pair[1]);
+        if (sa && sb) {
+          const ra = this.renderer.cellRect(sa.gx, sa.gy), rb = this.renderer.cellRect(sb.gx, sb.gy);
+          this.fx.spawn('confetti', {});
+          this._lastFx = { name: 'confetti', x: (ra.x + rb.x) / 2 + ra.w / 2, y: (ra.y + rb.y) / 2, s: 1.5 };
+        }
+        A.jingle([659, 784, 1047], 0.1);
+      } else if (type === 'chemNew') {
+        this.fx.spawn('achievement', { text: 'NEW CHEM!' });
+        this._lastFx = { name: 'achievement', x: this.renderer.lw / 2, y: 120, s: 2 };
         this.persist();
+      } else if (type === 'heart') {
+        const pos = this.unitScreenPos(p.unit);
+        this.fx.spawn('heartPickup', {});
+        this._lastFx = { name: 'heartPickup', ...pos, s: 2 };
+        A.jingle([784, 1047], 0.1);
+        this.persist();
+      } else if (type === 'wake') {
+        const pos = this.unitScreenPos(p.unit);
+        this.fx.spawn('collectBurst', {});
+        this._lastFx = { name: 'collectBurst', ...pos, s: 1.8 };
+        A.play('switch2', 0.6, 1.3);
+        if (this.tut && this.tut.step === 2) { this.tut.step = 3; this.tut.t = 0; }
+      } else if (type === 'pond') {
+        const r = this.renderer.cellRect(POND.gx, POND.gy);
+        this.fx.spawn('splash', {});
+        this._lastFx = { name: 'splash', x: r.x + r.w / 2, y: r.y + r.h / 2, s: 2 };
+        A.play('mouserelease1', 0.7, 0.9);
+      } else if (type === 'fish') {
+        const r = this.renderer.cellRect(POND.gx, POND.gy);
+        this.fx.spawn('coinCollect', {});
+        this._lastFx = { name: 'coinCollect', x: r.x + r.w / 2, y: r.y, s: 1.8 };
+        A.jingle([523, 659, 784, 1047, 1319], 0.09);
+      } else if (type === 'crowSteal') {
+        A.play('switch23', 0.7, 0.7);
+      } else if (type === 'crowChased') {
+        A.play('switch23', 0.7, 1.3);
+      } else if (type === 'chiefWarn') {
+        A.play('switch23', 0.8, 1.0);
+      } else if (type === 'chiefCatch') {
+        A.play('switch23', 0.9, 0.6);
+      } else if (type === 'brawl') {
+        A.play('click1', 0.7, 0.8);
+      } else if (type === 'sleep') {
+        A.play('rollover2', 0.4, 0.7);
+      } else if (type === 'place') {
+        A.play('click1', 0.5, 1.1);
+        if (this.tut && p.unit && p.unit.slotId) {
+          this.tut.placed++;
+          if (this.tut.step === 0) { this.tut.step = 1; this.tut.t = 0; }
+          else if (this.tut.step === 1 && this.tut.placed >= 3) { this.tut.step = 2; this.tut.t = 0; }
+        }
+      } else if (type === 'workDone' || type === 'produce') {
+        const pos = this.slotScreenPos(p.slot.id);
+        this.fx.spawn('collectBurst', {});
+        this._lastFx = { name: 'collectBurst', ...pos, s: 1.2 };
+      } else if (type === 'haul') {
+        A.play('click2', 0.6, 1.0);
+      } else if (type === 'dayEnd') {
+        this.dayInfo = p;
+        this.screen = 'dayend';
+        A.jingle([523, 659, 784, 1047], 0.14);
+        this.save.best = Math.max(this.save.best, this.sim.totalSales);
+        this.persist();
+      } else if (type === 'seasonEnd') {
+        this.screen = 'seasonend';
+        this.save.best = Math.max(this.save.best, this.sim.totalSales);
+        this.persist();
+        A.jingle([523, 659, 784, 1047, 1319, 1568], 0.12);
       }
     });
   }
 
-  startPlay() {
-    this.screen = 'play';
-    this.ui.selected = null; this.ui.drag = null; this.ui.speed = 1;
-    this.sim.auto = this.save.auto !== false;
-    if (!this.save.tutDone) { this.tut = { step: 0 }; this.sim.auto = false; }
-    this.sim.startRound();
-    if (this.tut) this.sim.frozen = true;
-    this.audio.unlock();
-  }
-  finishTut() {
-    this.tut = null; this.sim.frozen = false;
-    this.save.tutDone = true; this.sim.setAuto(true); this.persist();
+  syncWeatherFx() {
+    if (this.screen !== 'game' && this.screen !== 'dayend') return;
+    if (this.sim.weather === 'rain' && !this.rainFx) {
+      this.rainFx = this.fx.spawn('rain', {});
+    } else if (this.sim.weather !== 'rain' && this.rainFx) {
+      this.rainFx.stop(); this.rainFx = null;
+    }
+    if (this.sim.weather === 'sunny' && !this.sunFx) {
+      this.sunFx = this.fx.spawn('godRays', {});
+    } else if (this.sim.weather !== 'sunny' && this.sunFx) {
+      this.sunFx.stop(); this.sunFx = null;
+    }
+    this.audio.setRain(this.sim.weather === 'rain');
   }
 
-  bind() {
-    const c = this.canvas;
-    c.addEventListener('pointerdown', (e) => { e.preventDefault(); this.audio.unlock(); this.down(this.R.toLogical(e)); });
-    c.addEventListener('pointermove', (e) => this.move(this.R.toLogical(e)));
-    c.addEventListener('pointerup', (e) => this.up(this.R.toLogical(e)));
-    c.addEventListener('pointercancel', () => { this.ui.drag = null; this.ui.dragOver = -1; });
-    c.style.touchAction = 'none';
-  }
-  plotAt(p) {
-    const n = this.sim.plots.length;
-    for (let i = 0; i < n; i++) { const r = this.R.plotRect(i, n); if (p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h) return i; }
-    return -1;
-  }
-  animalAt(p) {
-    for (const a of this.sim.animals) {
-      if (a.trayRect && a.plot < 0 && p.x >= a.trayRect.x && p.x < a.trayRect.x + a.trayRect.w && p.y >= a.trayRect.y && p.y < a.trayRect.y + a.trayRect.h) return a;
-      if (a.plot >= 0) {
-        const r = this.R.plotRect(a.plot, this.sim.plots.length);
-        if (p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h) return a;
-        const t = a.trayRect;
-        if (t && p.x >= t.x && p.x < t.x + t.w && p.y >= t.y && p.y < t.y + t.h) return a;
+  bindInput() {
+    const cv = this.canvas;
+    cv.style.touchAction = 'none';
+    cv.addEventListener('pointerdown', (e) => {
+      this.audio.unlock();
+      const p = this.renderer.toLogical(e);
+      const b = this.renderer.hitButton(p);
+      if (this.encyOpen) {
+        if (b && b.id === 'close') { this.encyOpen = false; this.audio.play('click1'); }
+        return;
       }
-    }
-    return null;
-  }
-  down(p) {
-    const b = this.R.hitButton(p);
-    if (b) { this.press = { btn: b }; return; }
-    if (this.screen !== 'play') return;
-    const a = this.animalAt(p);
-    if (a) this.ui.drag = { a, x: p.x, y: p.y, sx: p.x, sy: p.y, moved: false, t: performance.now() };
-    else this.press = { empty: p };
-  }
-  move(p) {
-    const d = this.ui.drag; if (!d) return;
-    d.x = p.x; d.y = p.y;
-    if (Math.hypot(p.x - d.sx, p.y - d.sy) > 8) d.moved = true;
-    this.ui.dragOver = d.moved ? this.plotAt(p) : -1;
-  }
-  up(p) {
-    const sim = this.sim, ui = this.ui;
-    if (this.press && this.press.btn) {
-      const b = this.R.hitButton(p);
-      if (b && b.id === this.press.btn.id) this.click(b);
-      this.press = null; return;
-    }
-    this.press = null;
-    const d = ui.drag; ui.drag = null; ui.dragOver = -1;
-    if (this.screen !== 'play') return;
-    if (d && d.moved) {
-      const i = this.plotAt(p);
-      if (i >= 0) sim.place(d.a, i);
-      else if (d.a.plot >= 0) sim.unplace(d.a);
-    } else if (d) {
-      // 탭: 동물 선택 → 밭 탭으로 배치 / 배치된 동물은 선택 해제
-      ui.selected = ui.selected === d.a ? null : d.a;
-    } else {
-      const i = this.plotAt(p);
-      if (i >= 0 && ui.selected) { sim.place(ui.selected, i); ui.selected = null; }
-    }
-  }
-  click(b) {
-    const A = this.audio, sim = this.sim, ui = this.ui;
-    A.play('click1', 0.7);
-    switch (b.id) {
-      case 'play': this.startPlay(); break;
-      case 'shop': this.fx.clear(); this.shopFrom = this.screen; this.screen = 'shop'; break;
-      case 'shop_back': this.screen = this.shopFrom === 'result' ? 'result' : 'title'; this.persist(); break;
-      case 'buy': if (sim.buy(b.data)) { A.jingle([659, 880], 0.08); this.persist(); } break;
-      case 'mute': this.save.muted = !this.save.muted; A.setMuted(this.save.muted); this.persist(); break;
-      case 'auto': sim.setAuto(!sim.auto); this.persist(); break;
-      case 'speed': ui.speed = ui.speed === 1 ? 2 : ui.speed === 2 ? 0 : 1; break;
-      case 'home': this.screen = 'title'; sim.phase = 'idle'; this.tut = null; sim.frozen = false; break;
-      case 'tut_skip': this.finishTut(); break;
-      case 'tut_next':
-        if (this.tut.step === 1) { this.tut.step = 2; sim.setAuto(true); }
-        else this.finishTut();
-        break;
-      case 'reward': {
-        const o = ui.opts[b.data]; if (!o) break;
-        sim.applyReward(o);
-        ui.picked = true;
-        ui.pickedText = o.type === 'plots' ? '밭이 2칸 넓어졌어요!' : '새 동물이 농장에 왔어요!';
-        sim.advance(); this.persist(); A.jingle([784, 1047], 0.1);
-        break;
+      if (!b) return;
+      if (b.id === 'tray' || b.id === 'unit') {
+        this.press = { unitId: b.data, x: p.x, y: p.y, t: performance.now(), holdShown: false };
+      } else {
+        this.onButton(b);
       }
-      case 'next': this.startPlay(); break;
-      default: break;
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!this.press) return;
+      const p = this.renderer.toLogical(e);
+      const dx = p.x - this.press.x, dy = p.y - this.press.y;
+      if (!this.drag && Math.hypot(dx, dy) > 12) {
+        this.drag = { unitId: this.press.unitId, x: p.x, y: p.y };
+      }
+      if (this.drag) { this.drag.x = p.x; this.drag.y = p.y; }
+    });
+    cv.addEventListener('pointerup', (e) => {
+      const p = this.renderer.toLogical(e);
+      if (this.drag) {
+        this.dropUnit(this.drag.unitId, p);
+        this.drag = null;
+      } else if (this.press) {
+        const held = performance.now() - this.press.t;
+        if (held < 500) this.sim.poke(this.press.unitId);
+        // 길게 누르기 정보는 홀드 중 이미 표시
+      }
+      this.press = null;
+    });
+    cv.addEventListener('pointercancel', () => { this.drag = null; this.press = null; });
+  }
+
+  dropUnit(unitId, p) {
+    const cell = this.renderer.cellAt(p.x, p.y);
+    if (cell) {
+      const slot = SLOTS.find((s) => s.gx === cell.gx && s.gy === cell.gy);
+      if (slot) { this.sim.swap(unitId, slot.id); return; }
+    }
+    // 트레이 영역에 놓으면 배치 해제
+    this.sim.place(unitId, null);
+  }
+
+  onButton(b) {
+    const A = this.audio;
+    if (b.id === 'start') {
+      this.screen = 'game';
+      this.maybeStartTut();
+      A.play('click1');
+    } else if (b.id === 'tutskip' || b.id === 'tutok') {
+      this.finishTut();
+      A.play('click1');
+    } else if (b.id === 'ency') {
+      this.encyOpen = true;
+      A.play('click1');
+    } else if (b.id === 'mute') {
+      this.save.muted = !this.save.muted;
+      A.setMuted(this.save.muted);
+      this.persist();
+    } else if (b.id === 'speed') {
+      this.ui.speed = this.ui.speed > 1 ? 1 : 2;
+      A.play('click1');
+    } else if (b.id === 'endday') {
+      // t를 dayLength로만 설정하면 update()의 조기 return에 막혀 하루가 끝나지 않으므로 직접 종료
+      if (this.screen === 'game') this.sim.endDay();
+    } else if (b.id === 'nextday') {
+      A.play('click1');
+      const more = this.sim.nextDay();
+      if (more) this.screen = 'game';
+    } else if (b.id === 'restart') {
+      this.sim.resetSeason();
+      this.screen = 'game';
+      this.maybeStartTut();
+      A.play('click1');
     }
   }
 
-  loop(t) {
-    const dt = Math.min(0.1, (t - this.last) / 1000); this.last = t;
-    const R = this.R, sim = this.sim;
-    R.time += dt;
-    if (this.screen === 'play') {
-      sim.update(dt * this.ui.speed);
-      if (sim.phase === 'over') this.screen = 'result';
+  loop(now) {
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    this.renderer.time += dt;
+    const R = this.renderer;
+
+    if (this.screen === 'game') {
+      this.sim.update(dt * this.ui.speed);
+      this.syncWeatherFx();
+      if (this.tut) {
+        this.tut.t += dt;
+        if (this.tut.step === 1 && this.tut.t > 25) { this.tut.step = 2; this.tut.t = 0; }
+        else if (this.tut.step === 2 && this.tut.t > 9) { this.tut.step = 3; this.tut.t = 0; }
+      }
     }
     this.fx.update(dt);
-    R.begin();
-    if (this.screen === 'title') R.title(sim, this.save);
-    else if (this.screen === 'shop') R.shop(sim);
-    else if (this.screen === 'result') R.result(sim, this.ui);
-    else {
-      R.bg(); R.plots(sim, this.ui); R.tray(sim, this.ui); R.animalsLayer(sim, this.ui, dt); R.hud(sim, this.ui); R.controls(sim, this.ui);
-      if (this.tut) R.coach(this.tut, sim);
+    this.ui.goalTotal = this.sim.totalSales + (this.screen === 'dayend' ? 0 : this.sim.daySales);
+
+    if (this.screen === 'title') R.drawTitle(this.sim, this.save);
+    else if (this.screen === 'game') R.drawGame(this.sim, this.save, this.drag, this.ui);
+    else if (this.screen === 'dayend') { R.drawGame(this.sim, this.save, null, this.ui); R.drawDayEnd(this.sim, this.dayInfo); }
+    else if (this.screen === 'seasonend') R.drawSeasonEnd(this.sim, this.save);
+
+    this.drawFx(R);
+    if (this.screen === 'game' && this.tut) R.drawTutorial(this.tut, this.sim);
+    if (this.encyOpen) R.drawEncy(this.sim, this.save);
+    this.drawHoldInfo(R);
+    requestAnimationFrame((t) => this.loop(t));
+  }
+
+  // 날씨 이펙트: 필드/유닛 위, HUD·트레이·버튼 아래에 그려서 UI를 가리지 않게 한다
+  drawWeatherFx(R) {
+    for (const f of this.fx.list) {
+      if (f === this.rainFx) f.drawOn(R.ctx, R.lw / 2, R.lh - 20, this.rainScale(), 0.85);
+      else if (f === this.sunFx) f.drawOn(R.ctx, R.lw / 2, R.lh - 20, this.rainScale(), 0.6);
     }
-    for (const f of this.fx.list) if (f._tag) f.drawOn(R.ctx, f._tag.x, f._tag.y, f._tag.s);
-    requestAnimationFrame((tt) => this.loop(tt));
+  }
+
+  rainScale() {
+    return Math.max(this.renderer.lw / 320, this.renderer.lh / 180);
+  }
+
+  drawFx(R) {
+    for (const f of this.fx.list) {
+      if (f === this.rainFx || f === this.sunFx) continue; // 날씨 이펙트는 UI 뒤(drawWeatherFx)에서 그림
+      const tag = this.fxTag(f);
+      if (tag) f.drawOn(R.ctx, tag.x, tag.y, tag.s);
+    }
+  }
+  fxTag(f) {
+    // 스폰 순서대로 태그 매칭
+    if (!this._fxQueue) this._fxQueue = [];
+    if (!f._tagged) {
+      f._tagged = true;
+      if (this._lastFx) { f._tag = this._lastFx; this._lastFx = null; }
+    }
+    return f._tag;
+  }
+
+  drawHoldInfo(R) {
+    if (!this.press || this.drag) return;
+    const held = performance.now() - this.press.t;
+    if (held < 500) return;
+    const u = this.sim.units.find((x) => x.id === this.press.unitId);
+    if (!u) return;
+    const w = 300, h = 96;
+    const x = Math.min(Math.max(12, this.press.x - w / 2), R.lw - w - 12);
+    const y = Math.max(12, this.press.y - h - 20);
+    R.rrect(x, y, w, h, 8, 'rgba(15,22,32,0.95)', '#ffd76a');
+    R.text(`${u.name} (${u.species}) — ${u.quirk}`, x + w / 2, y + 10, 14, '#ffd76a', 'center', true);
+    // 긴 설명 줄바꿈
+    const words = u.quirkDesc;
+    let line = '', ly = y + 34;
+    for (const ch of words) {
+      line += ch;
+      if (line.length >= 26) { R.text(line, x + 12, ly, 11, '#dfe9f5'); ly += 15; line = ''; }
+    }
+    if (line) R.text(line, x + 12, ly, 11, '#dfe9f5');
   }
 }
 
