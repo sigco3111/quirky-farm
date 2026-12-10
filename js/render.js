@@ -266,13 +266,13 @@ export class Renderer {
     this.rrect(ct.x, ct.y, ct.w, ct.h, 8, 'rgba(60,45,30,0.4)', '#8a6a45');
     this.sprite('crate', ct.x + ct.w / 2 - 24, ct.y + ct.h / 2 - 26, 3);
     this.text('수레', ct.x + ct.w / 2, ct.y + ct.h - 20, 11, '#d8c9a8', 'center');
-    for (const [gx, gy] of GRASS_CELLS) {
+    const goat = sim.units.find((u) => u.id === 'goat');
+    GRASS_CELLS.forEach(([gx, gy], gi) => {
       const r = this.cellRect(gx, gy);
       this.rrect(r.x, r.y, r.w, r.h, 8, 'rgba(50,90,50,0.5)', '#4a7a4a');
       this.text('풀밭', r.x + r.w / 2, r.y + r.h / 2 - 7, 12, '#b8d8a8', 'center');
-      const goat = sim.units.find((u) => u.id === 'goat');
-      if (goat && goat.state === 'wander') this.drawUnit(sim, goat, r.x + r.w / 2, r.y + r.h / 2 + 4, 2.8);
-    }
+      if (gi === 0 && goat && goat.state === 'wander') this.drawUnit(sim, goat, r.x + r.w / 2, r.y + r.h / 2 + 4, 2.8);
+    });
     // 까마귀
     if (sim.crow) {
       const slot = sim.slots[sim.crow.slotId];
@@ -313,10 +313,10 @@ export class Renderer {
     if (this.portrait) {
       this.logPanel(sim, 662, 4);
     } else {
-      // 가로: 좌측 패널 하단에 일지
-      const lines = sim.journal.slice(-10);
-      let y = this.lh - 24 - lines.length * 17;
-      this.text('— 농장 일지 —', 24, y - 22, 12, '#8aa0b5', 'left', true);
+      // 가로: 좌측 패널 하단에 일지 (버튼 위까지만)
+      const lines = sim.journal.slice(-6);
+      let y = this.lh - 76 - lines.length * 17;
+      this.text('— 농장 일지 —', 24, y - 20, 12, '#8aa0b5', 'left', true);
       lines.forEach((l) => { this.text(`${l.t} ${l.msg}`, 24, y, 12, '#cfe0ee'); y += 17; });
     }
     this.tray(sim, drag);

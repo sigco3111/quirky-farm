@@ -41,11 +41,11 @@ export function adjacent(a, b) {
 
 // ---- 스테이션 ----
 export const STATIONS = {
-  sow:     { label: '씨뿌리기', short: '씨', work: 3.5, next: 'water'   },
-  water:   { label: '물주기',   short: '물', work: 4.5, next: 'guard'   },
-  guard:   { label: '새쫓기',   short: '새', work: 5.0, next: 'harvest' },
-  harvest: { label: '수확',     short: '수', work: 4.5, next: 'haul'    },
-  haul:    { label: '짐나르기', short: '짐', work: 3.5, next: null      },
+  sow:     { label: '씨뿌리기', short: '씨', work: 3.0, next: 'water'   },
+  water:   { label: '물주기',   short: '물', work: 3.5, next: 'guard'   },
+  guard:   { label: '새쫓기',   short: '새', work: 4.0, next: 'harvest' },
+  harvest: { label: '수확',     short: '수', work: 3.5, next: 'haul'    },
+  haul:    { label: '짐나르기', short: '짐', work: 3.0, next: null      },
 };
 export const ST_ORDER = ['sow', 'water', 'guard', 'harvest', 'haul'];
 
@@ -139,7 +139,7 @@ export const RULES = {
   chiefWalk: 6,            // 순찰 걷는 시간
   crowEvery: [8, 14],      // 까마귀 출현 간격
   crowStealDelay: 2.5,
-  goals: [13000, 8000],    // 대박/풍작 기준 (시즌 총 판매액)
+  goals: [5000, 2500],     // 대박/풍작 기준 (시즌 총 판매액)
   goatWander: 6,           // 번개 이탈 시간
   duckDash: 4,             // 꽥꽥 연못 체류
   sheepYawn: 2,            // 솜솜 하품 전조
