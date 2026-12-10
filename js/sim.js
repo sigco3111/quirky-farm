@@ -436,7 +436,7 @@ export class Sim {
   grade() {
     if (this.totalSales >= RULES.goals[0]) return { tier: 2, name: '수확제 대박!', desc: '마을에 소문난 최고의 농장!' };
     if (this.totalSales >= RULES.goals[1]) return { tier: 1, name: '풍작이에요!', desc: '오순도순 잘 지낸 한 시즌.' };
-    return { tier: 0, name: '다음 시즌을 기약해요', desc: '버릇쟁이들과는 원래 시간이 필요한 법.' };
+    return { tier: 0, name: '다음 시즌을 기약해요', desc: '개성 강한 일꾼들과는 원래 시간이 필요한 법.' };
   }
 
   mvp() {

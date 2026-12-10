@@ -1,4 +1,4 @@
-// 버릇쟁이 농장 — 데이터 정의 (유닛·스테이션·작물·케미·날씨)
+// 제멋대로 농장 — 데이터 정의 (유닛·스테이션·작물·케미·날씨)
 
 // ---- 격자 슬롯 (논리 좌표, 4열×6행) ----
 // 화면 방향에 따라 렌더러가 좌표만 변환한다. 시뮬레이션은 이 좌표로 고정.
@@ -65,31 +65,37 @@ export const UNITS = [
   {
     id: 'goat', name: '번개', species: '염소', sprite: 'goat', speed: 1.5,
     quirk: '태업', quirkDesc: '최고 속도지만 10초쯤 일하면 풀을 뜯으러 새요. 이탈 전 2초간 꼬리를 파닥여요.',
+    quirkHint: '곧 이탈해요',
     quirkInterval: 10,
   },
   {
     id: 'turtle', name: '만복', species: '거북', sprite: 'turtle', speed: 0.6,
     quirk: '물 특화', quirkDesc: '느리지만 물주기 특화. 만복이 준 물은 50% 확률로 한 개 더 자라요. 절대 태업 없음.',
+    quirkHint: '느리지만 성실',
     quirkInterval: 0,
   },
   {
     id: 'sheep', name: '솜솜', species: '양', sprite: 'sheep', speed: 1.0,
     quirk: '수면', quirkDesc: '일하다가 수시로 쿨쿨 잠들어요. 탭해서 깨워주세요. 하품이 전조예요.',
+    quirkHint: '자주 잠들어요',
     quirkInterval: 14,
   },
   {
     id: 'chicken', name: '꼬꼬', species: '닭', sprite: 'chicken', speed: 1.0,
     quirk: '승부욕', quirkDesc: '인접 칸에 동료가 있으면 승부욕으로 30% 가속. 혼자면 오히려 10% 느려져요.',
+    quirkHint: '동료 옆에 두기',
     quirkInterval: 0,
   },
   {
     id: 'duck', name: '꽥꽥', species: '오리', sprite: 'duck', speed: 1.1,
     quirk: '산만', quirkDesc: '일하다 갑자기 연못으로 첨벙! 30% 확률로 물고기를 물어와요(+300G). 금방 돌아와요.',
+    quirkHint: '가끔 연못으로',
     quirkInterval: 18,
   },
   {
     id: 'cow', name: '힘줄', species: '소', sprite: 'cow', speed: 1.0,
     quirk: '우직', quirkDesc: '우직한 일꾼. 짐나르기에서 상자를 2개씩 운반해요. 꽥꽥이 옆에 착지하면 놀라요.',
+    quirkHint: '짐 2개 운반',
     quirkInterval: 0,
   },
 ];

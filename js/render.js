@@ -4,6 +4,14 @@ import { SPRITES } from './sprites.js';
 
 const ST_COLOR = { sow: '#8a5a3b', water: '#3b6f8a', guard: '#7a8a3b', harvest: '#b8862f', haul: '#8a3b6f' };
 
+// 첫 플레이 안내(코치 마크) 단계
+const TUT = [
+  { key: 'place_first', title: '① 일꾼 배치하기', body: '카드를 꾹 눌러 빈 작업 슬롯으로 끌어 놓으세요!' },
+  { key: 'place_more', title: '② 더 배치하기', body: '다른 일꾼도 배치해 보세요. 작물은 씨→물→새→수확→짐 순으로 옮겨져요.' },
+  { key: 'watch', title: '③ 관찰 & 깨우기', body: '이제 관찰만 하면 돼요! 잠들거나 이탈한 일꾼은 탭해서 깨우고, 버릇 설명은 길게 눌러 보세요.' },
+  { key: 'goal', title: '④ 시즌 목표', body: `하루가 끝나면 자동 정산! 5일간 ${RULES.goals[1].toLocaleString()}G 이상 팔면 풍작, ${RULES.goals[0].toLocaleString()}G 이상이면 대박!` },
+];
+
 export class Renderer {
   constructor(canvas, spritesImg) {
     this.canvas = canvas;
@@ -61,6 +69,12 @@ export class Renderer {
   }
 
   font(px, bold = false) { return `${px}px ${bold ? 'Galmuri11-Bold' : 'Galmuri11'}, monospace`; }
+  wrap(s, maxChars) {
+    const out = []; let line = '';
+    for (const ch of s) { line += ch; if (line.length >= maxChars) { out.push(line); line = ''; } }
+    if (line) out.push(line);
+    return out;
+  }
   text(s, x, y, px = 14, color = '#fff', align = 'left', bold = false) {
     const c = this.ctx;
     c.font = this.font(px, bold);
@@ -234,9 +248,10 @@ export class Renderer {
         const x = x0 + i * (cw + gap);
         const onGrid = u.slotId != null;
         this.rrect(x, y0, cw, ch, 8, onGrid ? 'rgba(40,60,45,0.85)' : 'rgba(30,42,58,0.9)', onGrid ? '#4a6a55' : '#5a7a9a');
-        this.sprite(u.sprite, x + cw / 2 - 24, y0 + 8, 3);
-        this.text(u.name, x + cw / 2, y0 + 60, 13, '#fff', 'center', true);
-        this.text(u.quirk, x + cw / 2, y0 + 76, 10, '#ffd76a', 'center');
+        this.sprite(u.sprite, x + cw / 2 - 24, y0 + 5, 3);
+        this.text(u.name, x + cw / 2, y0 + 55, 13, '#fff', 'center', true);
+        this.text(u.quirk, x + cw / 2, y0 + 69, 10, '#ffd76a', 'center');
+        this.text(u.quirkHint, x + cw / 2, y0 + 81, 9, '#9fc3e8', 'center');
         this.buttons.push({ id: 'tray', x, y: y0, w: cw, h: ch, data: u.id });
         u._trayRect = { x, y: y0, w: cw, h: ch };
       });
@@ -247,9 +262,10 @@ export class Renderer {
         const x = x0 + (i % 2) * 80, y = y0 + Math.floor(i / 2) * 108;
         const onGrid = u.slotId != null;
         this.rrect(x, y, 72, 100, 8, onGrid ? 'rgba(40,60,45,0.85)' : 'rgba(30,42,58,0.9)', onGrid ? '#4a6a55' : '#5a7a9a');
-        this.sprite(u.sprite, x + 12, y + 6, 3);
-        this.text(u.name, x + 36, y + 58, 13, '#fff', 'center', true);
-        this.text(u.quirk, x + 36, y + 76, 10, '#ffd76a', 'center');
+        this.sprite(u.sprite, x + 12, y + 4, 3);
+        this.text(u.name, x + 36, y + 54, 13, '#fff', 'center', true);
+        this.text(u.quirk, x + 36, y + 68, 10, '#ffd76a', 'center');
+        this.text(u.quirkHint, x + 36, y + 80, 9, '#9fc3e8', 'center');
         this.buttons.push({ id: 'tray', x, y, w: 72, h: 100, data: u.id });
         u._trayRect = { x, y, w: 72, h: 100 };
       });
@@ -317,6 +333,10 @@ export class Renderer {
     }
     if (ui && ui.fxHook) ui.fxHook(this);
     this.hud(sim, save);
+    // 시즌 목표 진행 바 (화면 최상단 얇은 바)
+    const goalTotal = sim.totalSales + sim.daySales;
+    this.rrect(0, 0, this.lw, 4, 0, 'rgba(0,0,0,0.35)');
+    this.rrect(0, 0, Math.round(this.lw * Math.min(1, goalTotal / RULES.goals[1])), 4, 0, goalTotal >= RULES.goals[1] ? '#ffd76a' : '#7ddf6a');
     if (this.portrait) {
       this.logPanel(sim, 652, 4);
     } else {
@@ -367,9 +387,11 @@ export class Renderer {
       const bob = Math.sin(this.time * 3 + i) * 5;
       this.sprite(u.sprite, x - 24, this.lh * 0.30 + bob, 3);
     });
-    this.text('버릇쟁이 농장', cx, this.lh * 0.14, 44, '#fff', 'center', true);
+    this.text('제멋대로 농장', cx, this.lh * 0.14, 44, '#fff', 'center', true);
     this.text('Quirky Farm', cx, this.lh * 0.14 + 52, 16, '#ffd76a', 'center');
     this.text('버릇 있는 동물 일꾼들과 함께하는 5일간의 농사', cx, this.lh * 0.24, 14, '#dfe9f5', 'center');
+    this.text(`목표: 5일 동안 ${RULES.goals[1].toLocaleString()}G 이상 판매하기`, cx, this.lh * 0.24 + 24, 14, '#ffd76a', 'center', true);
+    this.text('드래그: 배치 · 탭: 깨우기 · 길게 누르기: 버릇 보기', cx, this.lh * 0.24 + 46, 11, '#9fc3e8', 'center');
     const by = this.lh * 0.48;
     this.button('start', cx - 90, by, 180, 52, '시작하기', { px: 20, bg: '#3f6a45', border: '#7ab87a' });
     this.button('ency', cx - 90, by + 64, 180, 40, '일꾼 도감', { px: 15 });
@@ -385,7 +407,8 @@ export class Renderer {
     const x = (this.lw - w) / 2, y = (this.lh - h) / 2;
     this.modal(x, y, w, h, `${info.day}일차 수확 정산`);
     let ty = y + 52;
-    this.text(`오늘 판매: +${info.sales}G`, x + w / 2, ty, 18, '#b0ffb0', 'center', true); ty += 30;
+    this.text(`오늘 판매: +${info.sales}G`, x + w / 2, ty, 18, '#b0ffb0', 'center', true); ty += 28;
+    this.text(`시즌 누계 ${sim.totalSales}G / 목표 ${RULES.goals[1].toLocaleString()}G`, x + w / 2, ty, 13, '#ffd76a', 'center'); ty += 26;
     const cropLines = Object.entries(info.salesCount || {});
     if (cropLines.length) {
       this.text(cropLines.map(([c, n]) => `${CROPS.find((k) => k.id === c).name}×${n}`).join('  '), x + w / 2, ty, 13, '#cfe0ee', 'center');
@@ -394,6 +417,7 @@ export class Renderer {
     this.text('— 오늘의 농장 일지 —', x + w / 2, ty, 13, '#8aa0b5', 'center'); ty += 22;
     const lines = info.journal.slice(-8);
     for (const l of lines) { this.text(`${l.t} ${l.msg}`, x + 22, ty, 12, '#dfe9f5'); ty += 17; }
+    if (info.day === 1) this.text('이렇게 매일 밤 자동으로 정산돼요', x + w / 2, y + h - 78, 11, '#8aa0b5', 'center');
     this.button('nextday', x + w / 2 - 80, y + h - 56, 160, 40, info.day >= 5 ? '결과 보기' : '다음 날로', { px: 15, bg: '#3f6a45', border: '#7ab87a' });
   }
 
@@ -411,7 +435,7 @@ export class Renderer {
     this.text(grade.name, cx, ty, 28, grade.tier === 2 ? '#ffd76a' : grade.tier === 1 ? '#b0ffb0' : '#cfe0ee', 'center', true); ty += 40;
     this.text(grade.desc, cx, ty, 13, '#dfe9f5', 'center'); ty += 34;
     this.text(`시즌 총 판매: ${sim.totalSales}G`, cx, ty, 18, '#ffd76a', 'center', true); ty += 28;
-    this.text(`(목표: 풍작 8,500G / 대박 12,000G)`, cx, ty, 11, '#8aa0b5', 'center'); ty += 30;
+    this.text(`(목표: 풍작 ${RULES.goals[1].toLocaleString()}G / 대박 ${RULES.goals[0].toLocaleString()}G)`, cx, ty, 11, '#8aa0b5', 'center'); ty += 30;
     if (mvp) {
       this.sprite(mvp.sprite, cx - 90, ty - 6, 2.4);
       this.text(`이번 시즌 MVP: ${mvp.name} (${sim.mvpWork[mvp.id] || 0}회 작업)`, cx + 10, ty + 6, 14, '#fff', 'center', true);
@@ -420,6 +444,57 @@ export class Renderer {
     this.text(`발견한 케미: ${save.chems.length}/${CHEMS.length}`, cx, ty, 14, '#ffb0d0', 'center'); ty += 26;
     this.text(`최고 기록: ${save.best}G`, cx, ty, 12, '#8aa0b5', 'center'); ty += 40;
     this.button('restart', cx - 90, y + h - 60, 180, 42, '새 시즌 시작', { px: 16, bg: '#3f6a45', border: '#7ab87a' });
+  }
+
+  // 첫 플레이 안내: 하이라이트 + 손가락 유도 + 말풍선 (버튼은 buttons에 추가돼 탭 가능)
+  drawTutorial(tut, sim) {
+    const step = TUT[tut.step];
+    if (!step) return;
+    const pulse = 0.55 + 0.45 * Math.sin(this.time * 5);
+    const hl = `rgba(255,215,106,${pulse.toFixed(3)})`;
+
+    if (step.key === 'place_first') {
+      for (const u of sim.units) {
+        if (u.slotId || !u._trayRect) continue;
+        const r = u._trayRect;
+        this.rrect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 10, null, hl);
+      }
+      // 손가락 유도: 첫 미배치 일꾼 카드 → 빈 씨뿌리기 슬롯
+      const u = sim.units.find((x) => !x.slotId && x._trayRect);
+      const target = SLOTS.find((s) => s.st === 'sow' && !sim.unitOn(s.id));
+      if (u && target) {
+        const a = u._trayRect, b = this.cellRect(target.gx, target.gy);
+        const ph = (this.time % 1.8) / 1.8;
+        const e = ph < 0.7 ? ph / 0.7 : 1;
+        const ex = a.x + a.w / 2 + (b.x + b.w / 2 - (a.x + a.w / 2)) * e;
+        const ey = a.y + a.h / 2 + (b.y + b.h / 2 - (a.y + a.h / 2)) * e;
+        this.rrect(ex - 7, ey - 7, 14, 14, 7, `rgba(255,255,255,${(0.75 * (1 - e * 0.5)).toFixed(3)})`);
+        this.text('👆', ex - 11, ey - 4, 22, '#fff');
+      }
+    } else if (step.key === 'place_more') {
+      let n = 0;
+      for (const s of SLOTS) {
+        if (n >= 3) break;
+        if (sim.unitOn(s.id)) continue;
+        const r = this.cellRect(s.gx, s.gy);
+        this.rrect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, 10, null, hl);
+        n++;
+      }
+    }
+
+    // 말풍선
+    const w = Math.min(this.lw - 40, 400);
+    const lines = this.wrap(step.body, this.portrait ? 27 : 34);
+    const h = 46 + lines.length * 17 + (step.key === 'goal' ? 40 : 0);
+    const x = Math.round((this.lw - w) / 2);
+    const y = this.portrait ? this.lh - 166 - h : 150;
+    this.rrect(x, y, w, h, 10, 'rgba(15,22,32,0.95)', '#ffd76a');
+    this.text(step.title, x + 14, y + 10, 14, '#ffd76a', 'left', true);
+    this.button('tutskip', x + w - 78, y + 8, 66, 22, '건너뛰기', { px: 10 });
+    lines.forEach((ln, i) => this.text(ln, x + 14, y + 36 + i * 17, 12, '#dfe9f5'));
+    if (step.key === 'goal') {
+      this.button('tutok', x + w / 2 - 60, y + h - 38, 120, 30, '알겠어요!', { px: 13, bg: '#3f6a45', border: '#7ab87a' });
+    }
   }
 
   drawEncy(sim, save) {

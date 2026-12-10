@@ -5,7 +5,7 @@ import { FxManager } from './fxwrap.js';
 import { AudioMan } from './audio.js';
 import { SLOTS, SAVE_KEY, RULES, POND, CART } from './data.js';
 
-const SAVE0 = { best: 0, chems: [], hearts: {}, muted: false };
+const SAVE0 = { best: 0, chems: [], hearts: {}, muted: false, tutDone: false };
 
 function loadSave() {
   try {
@@ -32,6 +32,7 @@ class Game {
     this.dayInfo = null;
     this.rainFx = null;
     this.sunFx = null;
+    this.tut = null;             // 첫 플레이 안내 {step, t, placed}
     this.audio.setMuted(this.save.muted);
     this.hookEvents();
     window.addEventListener('resize', () => this.renderer.resize());
@@ -42,6 +43,14 @@ class Game {
   }
 
   persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.save)); } catch (e) {} }
+
+  maybeStartTut() {
+    if (!this.save.tutDone && !this.tut) this.tut = { step: 0, t: 0, placed: 0 };
+  }
+  finishTut() {
+    this.tut = null;
+    if (!this.save.tutDone) { this.save.tutDone = true; this.persist(); }
+  }
 
   unitScreenPos(u) {
     if (!u.slotId) return { x: this.renderer.lw / 2, y: this.renderer.lh / 2 };
@@ -86,6 +95,7 @@ class Game {
         this.fx.spawn('collectBurst', {});
         this._lastFx = { name: 'collectBurst', ...pos, s: 1.8 };
         A.play('switch2', 0.6, 1.3);
+        if (this.tut && this.tut.step === 2) { this.tut.step = 3; this.tut.t = 0; }
       } else if (type === 'pond') {
         const r = this.renderer.cellRect(POND.gx, POND.gy);
         this.fx.spawn('splash', {});
@@ -110,6 +120,11 @@ class Game {
         A.play('rollover2', 0.4, 0.7);
       } else if (type === 'place') {
         A.play('click1', 0.5, 1.1);
+        if (this.tut && p.unit && p.unit.slotId) {
+          this.tut.placed++;
+          if (this.tut.step === 0) { this.tut.step = 1; this.tut.t = 0; }
+          else if (this.tut.step === 1 && this.tut.placed >= 3) { this.tut.step = 2; this.tut.t = 0; }
+        }
       } else if (type === 'workDone' || type === 'produce') {
         const pos = this.slotScreenPos(p.slot.id);
         this.fx.spawn('collectBurst', {});
@@ -202,6 +217,10 @@ class Game {
     const A = this.audio;
     if (b.id === 'start') {
       this.screen = 'game';
+      this.maybeStartTut();
+      A.play('click1');
+    } else if (b.id === 'tutskip' || b.id === 'tutok') {
+      this.finishTut();
       A.play('click1');
     } else if (b.id === 'ency') {
       this.encyOpen = true;
@@ -223,6 +242,7 @@ class Game {
     } else if (b.id === 'restart') {
       this.sim.resetSeason();
       this.screen = 'game';
+      this.maybeStartTut();
       A.play('click1');
     }
   }
@@ -236,6 +256,11 @@ class Game {
     if (this.screen === 'game') {
       this.sim.update(dt * this.ui.speed);
       this.syncWeatherFx();
+      if (this.tut) {
+        this.tut.t += dt;
+        if (this.tut.step === 1 && this.tut.t > 25) { this.tut.step = 2; this.tut.t = 0; }
+        else if (this.tut.step === 2 && this.tut.t > 9) { this.tut.step = 3; this.tut.t = 0; }
+      }
     }
     this.fx.update(dt);
 
@@ -245,6 +270,7 @@ class Game {
     else if (this.screen === 'seasonend') R.drawSeasonEnd(this.sim, this.save);
 
     this.drawFx(R);
+    if (this.screen === 'game' && this.tut) R.drawTutorial(this.tut, this.sim);
     if (this.encyOpen) R.drawEncy(this.sim, this.save);
     this.drawHoldInfo(R);
     requestAnimationFrame((t) => this.loop(t));
