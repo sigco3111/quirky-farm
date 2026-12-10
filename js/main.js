@@ -246,8 +246,8 @@ class Game {
     if (this._lastFx && this.fx.list.length) {
       // 최근 스폰된 이펙트를 지정 위치에
       for (const f of this.fx.list) {
-        if (f === this.rainFx) { f.drawOn(R.ctx, R.lw / 2, R.lh / 2, this.rainScale()); continue; }
-        if (f === this.sunFx) { f.drawOn(R.ctx, R.lw / 2, 0, 2.4); continue; }
+        if (f === this.rainFx) { f.drawOn(R.ctx, R.lw / 2, R.lh - 20, this.rainScale()); continue; }
+        if (f === this.sunFx) { f.drawOn(R.ctx, R.lw / 2, R.lh - 20, this.rainScale(), 0.6); continue; }
       }
     }
     this.drawFx(R);
@@ -257,13 +257,13 @@ class Game {
   }
 
   rainScale() {
-    return Math.max(this.renderer.lw / 128, this.renderer.lh / 128);
+    return Math.max(this.renderer.lw / 320, this.renderer.lh / 180);
   }
 
   drawFx(R) {
     for (const f of this.fx.list) {
-      if (f === this.rainFx) { f.drawOn(R.ctx, R.lw / 2, R.lh / 2, this.rainScale()); continue; }
-      if (f === this.sunFx) { f.drawOn(R.ctx, R.lw / 2, 0, 2.4, 0.6); continue; }
+      if (f === this.rainFx) { f.drawOn(R.ctx, R.lw / 2, R.lh - 20, this.rainScale()); continue; }
+      if (f === this.sunFx) { f.drawOn(R.ctx, R.lw / 2, R.lh - 20, this.rainScale(), 0.6); continue; }
       const tag = this.fxTag(f);
       if (tag) f.drawOn(R.ctx, tag.x, tag.y, tag.s);
     }
