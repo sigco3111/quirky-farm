@@ -295,7 +295,7 @@ python3 -m http.server 8000
 
 ## 라이선스와 크레딧
 
-- **게임 코드**: 저장소에 별도의 `LICENSE` 파일이 없습니다. 라이선스는 아직 지정하지 않았습니다.
+- **게임 코드**: [MIT License](LICENSE) (`LICENSE`, Copyright (c) 2026 sigco3111).
 - **이펙트**: [pixelFX](https://github.com/sigco3111/pixelfx-ko) 사본 (`pixelfx/`), Patch / Hugo Duprez, MIT (`pixelfx/LICENSE`, 출처 표기는 `pixelfx/NOTICE.md`)
 - **스프라이트**: Kenney Tiny Farm (CC0), Clint Bellanger Tiny Creatures (CC0)
 - **폰트**: Galmuri11 (이민서 / quiple), SIL OFL 1.1 (`assets/font/Galmuri-LICENSE.txt`)
