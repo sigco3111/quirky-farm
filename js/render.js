@@ -385,7 +385,7 @@ export class Renderer {
     UNITS.forEach((u, i) => {
       const x = cx - 150 + i * 60;
       const bob = Math.sin(this.time * 3 + i) * 5;
-      this.sprite(u.sprite, x - 24, this.lh * 0.30 + bob, 3);
+      this.sprite(u.sprite, x - 24, this.lh * 0.36 + bob, 3);
     });
     this.text('제멋대로 농장', cx, this.lh * 0.14, 44, '#fff', 'center', true);
     this.text('Quirky Farm', cx, this.lh * 0.14 + 52, 16, '#ffd76a', 'center');
