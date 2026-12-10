@@ -1,7 +1,6 @@
 # 제멋대로 농장 (Quirky Farm)
 
 버릇 있는 동물 일꾼들을 관찰하고 배치하는 농장 경영 관찰 게임.
-[neko-no-te](https://github.com/akariyachan/grok-gemini-games)에 영감을 받은 오마주 작품입니다 (클론이 아닌 재해석).
 
 **플레이**: https://sigco3111.github.io/quirky-farm/
 
@@ -86,7 +85,6 @@
 - **폰트**: Galmuri11 (이민서 / quiple) — SIL OFL 1.1 (`assets/font/Galmuri-LICENSE.txt`)
 - **음악**: Meadow Thoughts (CC0) / 비 소리: mikhog (CC0)
 - **이펙트**: [pixelFX](https://github.com/sigco3111/pixelfx-ko) — **Patch / Hugo Duprez** (MIT, `pixelfx/LICENSE`)
-- **원작 오마주**: [neko-no-te](https://github.com/akariyachan/grok-gemini-games) by akariyachan
 
 ## 라이선스
 
