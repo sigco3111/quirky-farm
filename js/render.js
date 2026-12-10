@@ -488,7 +488,7 @@ export class Renderer {
     this.button('ency', cx - 90, by + 64, 180, 40, '일꾼 도감', { px: 15 });
     this.button('mute', cx - 90, by + 116, 180, 34, save.muted ? '소리 켜기' : '소리 끄기', { px: 13 });
     if (save.best > 0) this.text(`최고 기록: ${save.best}G`, cx, by + 168, 14, '#ffd76a', 'center');
-    this.text('v1.0 · neko-no-te 오마주', cx, this.lh - 60, 11, '#8aa0b5', 'center');
+    this.text('v1.0', cx, this.lh - 60, 11, '#8aa0b5', 'center');
     this.text('에셋: Kenney / Clint Bellanger / Galmuri / pixelFX', cx, this.lh - 40, 10, '#6a8090', 'center');
   }
 
@@ -650,7 +650,6 @@ export class Renderer {
       '폰트: Galmuri11 (이민서/quiple) — OFL-1.1',
       '음악: Meadow Thoughts, 비 소리: mikhog — CC0',
       '이펙트: pixelFX (Patch / Hugo Duprez) — MIT',
-      '원작 오마주: neko-no-te (akariyachan)',
     ]) { this.text(line, x + 20, ty, 10, '#9ab0c0'); ty += 15; }
     this.button('close', x + w / 2 - 70, y + h - 48, 140, 34, '닫기', { px: 14 });
   }
